@@ -21,30 +21,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Unpack project ZIP
+      - name: Find and unpack mod ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' -print -quit)
           if [ -z "${ZIP_FILE:-}" ]; then
-            echo "No project ZIP found in repository. Upload the mod source ZIP to the repository root."
+            echo "No ZIP file found in repository root. Upload your mod ZIP first."
             exit 1
           fi
           mkdir -p unpacked
           unzip -q "$ZIP_FILE" -d unpacked
-          PROJECT_DIR=$(find unpacked -type f -name build.gradle -printf '%h\n' | head -n 1)
+          PROJECT_DIR=$(find unpacked -type f -name build.gradle -printf '%h\n' -quit)
           if [ -z "${PROJECT_DIR:-}" ]; then
             echo "Could not find build.gradle inside the ZIP."
             exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build mod JAR
-        shell: bash
-        run: cd "$PROJECT_DIR" && gradle build --no-daemon
+      - name: Build with Gradle 8.8
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.8'
+          arguments: build --no-daemon
+          build-root-directory: ${{ env.PROJECT_DIR }}
 
       - name: Upload compiled JAR
         uses: actions/upload-artifact@v4
