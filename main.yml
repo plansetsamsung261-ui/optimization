@@ -1,0 +1,65 @@
+name: Build Minecraft Forge Mod from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle 8.8 explicitly
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.8-bin.zip -o "$RUNNER_TEMP/gradle-8.8.zip"
+          unzip -q "$RUNNER_TEMP/gradle-8.8.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.8/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --version
+
+      - name: Unpack project ZIP and locate build.gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -print -quit)
+          if [ -z "${ZIP_FILE:-}" ]; then
+            echo "ERROR: Put the project ZIP in the repository root."
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/unpacked"
+          unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/unpacked"
+          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/unpacked" -type f -name build.gradle -printf '%h\n' -quit)
+          if [ -z "${PROJECT_DIR:-}" ]; then
+            echo "ERROR: build.gradle not found inside the ZIP."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found at: $PROJECT_DIR"
+
+      - name: Build mod using pinned Gradle 8.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --version
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" build --no-daemon
+
+      - name: Upload compiled JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: prankmenu-forge-1.20.1
+          path: unpacked/**/build/libs/*.jar
+          if-no-files-found: error
